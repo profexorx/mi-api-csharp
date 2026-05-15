@@ -2,7 +2,6 @@ using System.Text.RegularExpressions;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configurar CORS (opcional ahora que están en el mismo sitio, pero útil si usas Thunder Client)
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -14,34 +13,29 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 app.UseCors();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
-// --- NUEVAS LÍNEAS PARA SIMULAR/MOSTRAR EL HTML EN LA WEB ---
-app.UseDefaultFiles();   // Busca automáticamente archivos como index.html
-app.UseStaticFiles();    // Permite servir los archivos de la carpeta wwwroot
-// ------------------------------------------------------------
+// --- NUEVA MODIFICACIÓN: Lista en memoria para almacenar los usuarios ---
+// Usamos una lista estática para que los datos persistan mientras el servidor esté encendido
+List<object> listaUsuarios = new List<object>();
+// ------------------------------------------------------------------------
 
-// Ruta POST para recibir el Payload de usuarios
+// 1. Ruta POST: Recibe el payload del formulario y lo guarda en la lista
 app.MapPost("/usuarios", (UsuarioPayload payload) =>
 {
-    Console.WriteLine($"Payload recibido: {payload.Nombre} ({payload.Email})");
-
     if (string.IsNullOrWhiteSpace(payload.Nombre) || string.IsNullOrWhiteSpace(payload.Email))
     {
-        return Results.BadRequest(new { 
-            error = "Datos incompletos", 
-            mensaje = "El payload debe incluir obligatoriamente los campos 'nombre' y 'email'." 
-        });
+        return Results.BadRequest(new { error = "Datos incompletos", mensaje = "El payload debe incluir 'nombre' y 'email'." });
     }
 
     string patronEmail = @"^[^\s@]+@[^\s@]+\.[^\s@]+$";
     if (!Regex.IsMatch(payload.Email, patronEmail))
     {
-        return Results.BadRequest(new { 
-            error = "Formato inválido", 
-            mensaje = "El correo electrónico no es válido. Asegúrate de usar un formato como 'ejemplo@dominio.com'." 
-        });
+        return Results.BadRequest(new { error = "Formato inválido", mensaje = "El correo electrónico no es válido." });
     }
 
+    // Creamos el nuevo usuario con su ID único
     var nuevoUsuario = new
     {
         id = Random.Shared.Next(1, 10000),
@@ -50,15 +44,20 @@ app.MapPost("/usuarios", (UsuarioPayload payload) =>
         estado = "creado"
     };
 
+    // Guardamos el usuario en nuestra lista interna
+    listaUsuarios.Add(nuevoUsuario);
+
     return Results.Created($"/usuarios/{nuevoUsuario.id}", nuevoUsuario);
 });
 
-// app.Run("http://localhost:3000");
+// 2. NUEVA RUTA GET: Devuelve la lista completa de usuarios como un PAYLOAD de respuesta
+app.MapGet("/usuarios", () =>
+{
+    return Results.Ok(listaUsuarios);
+});
 
-// Leer el puerto que nos asigne Railway, si no existe, usar el 3000 local
 var puerto = Environment.GetEnvironmentVariable("PORT") ?? "3000";
 app.Run($"http://0.0.0:{puerto}");
-
 
 public class UsuarioPayload
 {

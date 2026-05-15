@@ -2,31 +2,36 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>Registro de Usuarios</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro de Usuarios con Tabla</title>
     <style>
-        body { font-family: Arial, sans-serif; margin: 40px; background-color: #f4f7f6; }
-        .contenedor { background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 300px; }
+        body { font-family: Arial, sans-serif; margin: 40px; background-color: #f4f7f6; display: flex; gap: 40px; }
+        .contenedor { background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); width: 300px; height: fit-content; }
         .campo { margin-bottom: 15px; }
         label { display: block; margin-bottom: 5px; font-weight: bold; color: #333; }
         input { padding: 8px; width: 90%; border: 1px solid #ccc; border-radius: 4px; }
-        button { padding: 10px 15px; background: #007BFF; color: white; border: none; border-radius: 4px; cursor: pointer; width: 100%; font-weight: bold; }
+        button { padding: 10px 15px; background: #007BFF; color: white; border: none; border-radius: 4px; cursor: pointer; width: 100%; font-weight: bold; margin-bottom: 10px; }
         button:hover { background: #0056b3; }
-        
-        /* Estilos para los mensajes en pantalla */
+        .btn-cargar { background: #28a745; }
+        .btn-cargar:hover { background: #218838; }
         .mensaje { padding: 10px; margin-top: 15px; border-radius: 4px; display: none; font-size: 14px; }
         .error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
         .exito { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        
+        /* Estilos para la tabla */
+        .seccion-tabla { background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); flex-grow: 1; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        th { background-color: #f2f2f2; }
     </style>
 </head>
 <body>
 
     <div class="contenedor">
         <h2>Registro de Usuario</h2>
-        
         <form id="formularioUsuario">
             <div class="campo">
                 <label for="nombre">Nombre:</label>
-                <!-- Quitamos el atributo 'required' de HTML para forzar y probar la validación del backend -->
                 <input type="text" id="nombre" placeholder="Ej. Juan Pérez">
             </div>
             <div class="campo">
@@ -35,18 +40,36 @@
             </div>
             <button type="submit">Enviar Payload</button>
         </form>
-
-        <!-- Aquí se mostrarán las respuestas del servidor -->
         <div id="cajaMensaje" class="mensaje"></div>
     </div>
 
+    <!-- NUEVA SECCIÓN: Tabla para listar resultados -->
+    <div class="seccion-tabla">
+        <h2>Usuarios en el Sistema</h2>
+        <button id="btnCargar" class="btn-cargar">🔄 Actualizar Lista</button>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Nombre</th>
+                    <th>Email</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+            <tbody id="cuerpoTabla">
+                <tr>
+                    <td colspan="4" style="text-align: center; color: #777;">No se han cargado usuarios aún.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
     <script>
+        // LÓGICA PARA CREAR USUARIO (POST)
         document.getElementById('formularioUsuario').addEventListener('submit', async function(evento) {
             evento.preventDefault(); 
-
-            // Referencia visual a la caja de mensajes de la interfaz
             const cajaMensaje = document.getElementById('cajaMensaje');
-            cajaMensaje.style.display = "none"; // Ocultar mensajes previos
+            cajaMensaje.style.display = "none";
 
             const datosUsuario = {
                 nombre: document.getElementById('nombre').value,
@@ -54,43 +77,72 @@
             };
 
             try {
-          /*      const respuesta = await fetch('http://localhost:3000/usuarios', {
+                const respuesta = await fetch('/usuarios', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(datosUsuario)
                 });
-        */
-
-                    const respuesta = await fetch('/usuarios', { // <-- Cambiado de http://localhost:3000/usuarios a /usuarios
-                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(datosUsuario)
-});
 
                 const payloadRespuesta = await respuesta.json();
 
-                // MANEJO DE VALIDACIONES NEGATIVAS (Error 400 del servidor)
                 if (!respuesta.ok) {
                     cajaMensaje.textContent = `⚠️ Error: ${payloadRespuesta.mensaje}`;
-                    cajaMensaje.className = "mensaje error"; // Aplica estilo rojo
-                    cajaMensaje.style.display = "block"; // Lo hace visible
+                    cajaMensaje.className = "mensaje error";
+                    cajaMensaje.style.display = "block";
                     return;
                 }
 
-                // MANEJO DE RESPUESTA EXITOSA (Código 201)
-                cajaMensaje.textContent = `✅ ¡Éxito! Usuario creado con ID: ${payloadRespuesta.id}`;
-                cajaMensaje.className = "mensaje exito"; // Aplica estilo verde
-                cajaMensaje.style.display = "block"; // Lo hace visible
+                cajaMensaje.textContent = `✅ ¡Éxito! Creado ID: ${payloadRespuesta.id}`;
+                cajaMensaje.className = "mensaje exito";
+                cajaMensaje.style.display = "block";
                 
                 document.getElementById('formularioUsuario').reset();
+                cargarUsuarios(); // Recarga automáticamente la tabla al tener éxito
 
             } catch (error) {
-                // Manejo de error físico si el servidor está caído
-                cajaMensaje.textContent = "❌ No hay conexión con el servidor de la API.";
+                cajaMensaje.textContent = "❌ Error de conexión.";
                 cajaMensaje.className = "mensaje error";
                 cajaMensaje.style.display = "block";
             }
         });
+
+        // NUEVA LÓGICA PARA PEDIR Y DIBUJAR LA LISTA (GET)
+        async function cargarUsuarios() {
+            const tabla = document.getElementById('cuerpoTabla');
+            
+            try {
+                // Hacemos una petición GET al servidor
+                const respuesta = await fetch('/usuarios');
+                const usuarios = await respuesta.json(); // El payload recibido es un Array de objetos
+
+                // Limpiamos el contenido viejo de la tabla
+                tabla.innerHTML = "";
+
+                if(usuarios.length === 0) {
+                    tabla.innerHTML = `<tr><td colspan="4" style="text-align: center; color: #777;">No hay usuarios registrados.</td></tr>`;
+                    return;
+                }
+
+                // Recorremos el payload y creamos las filas HTML dinámicamente
+                usuarios.forEach(usuario => {
+                    const fila = `
+                        <tr>
+                            <td>${usuario.id}</td>
+                            <td>${usuario.nombre}</td>
+                            <td>${usuario.email}</td>
+                            <td><span style="color: green; font-weight: bold;">${usuario.estado}</span></td>
+                        </tr>
+                    `;
+                    tabla.innerHTML += fila;
+                });
+
+            } catch (error) {
+                console.error("Error al cargar la lista:", error);
+            }
+        }
+
+        // Vincular la función al botón de actualización manual
+        document.getElementById('btnCargar').addEventListener('click', cargarUsuarios);
     </script>
 </body>
 </html>
